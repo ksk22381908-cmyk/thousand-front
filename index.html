@@ -736,7 +736,7 @@ function place(keep=false){
    for(const u of army){u.x=clamp(u.x*W/oldW,17,W-17);u.y=clamp(u.y*H/oldH,28,H-17)}
    x=clamp(x*W/oldW,37,W-37);y=clamp(y*H/oldH,46,H-38)
  }else{
-   x=W*.425;y=H/2;verticalFace=0;face=1;army=[];seed=74;age=5;pending=strike=null;held=0;feedback.reset()
+   stridePhase=travel=0;x=W*.425;y=H/2;verticalFace=0;face=1;army=[];seed=74;age=5;pending=strike=null;held=0;feedback.reset()
    if(!keep){officerKills=0;kills=friendlyKills=losses=0;hp=100;guard=3;respawn=0;until=0;earned=false;$('score').classList.remove('gold')}
    for(let i=0;i<total+Math.round(total*.4);i++){
      const blue=i>=total,u={blue,lane:.1+rand()*.8,speed:38+rand()*30,type:i%3+(blue?3:0),p:rand()*TAU}
@@ -839,17 +839,67 @@ function trace(s,a,b,k){
  }
  c.restore()
 }
-function gear(){
- const swing=age<.28&&strike?.id===slot?Math.sin(age/.28*Math.PI):0
- c.save();c.translate(x,y-24);c.rotate(charging?aim():swing?strike.angle:face<0?Math.PI:0)
- c.translate(12+swing*15,0)
- const block=(a,b,w,h,color)=>{c.fillStyle='#181426';c.fillRect(a-2,b-2,w+4,h+4);c.fillStyle=color;c.fillRect(a,b,w,h)}
- const ink=weapon.color
- if(slot===0){block(-6,-6,13,13,ink);block(2,-5,6,9,'#fff1cf')}
- if(slot===2){block(-17,-1,48,3,'#c99566');block(28,-3,10,7,ink);block(38,-1,6,3,'white')}
- if(slot===3){c.rotate(-1.1+swing*1.45);block(-6,-2,32,4,'#bb8357');block(18,-12,14,24,ink);block(19,-10,4,19,'#fff1ff')}
- if(slot===4){for(let i=-4;i<=4;i++)block(6-Math.round(i*i*.65),4*i-2,4,4,ink);block(-9-held*5*Number(charging),-1,26,2,'#fff4cd')}
+// Advance by physical travel so a slow drag never plays a full sprint.
+let stridePhase=0,travel=0
+function trackStride(dx,dy){
+ travel=Math.hypot(dx,dy)
+ if(travel>0)stridePhase=(stridePhase+travel/94)%1
+}
+function faceTravel(){
+ const ax=Math.abs(vx),ay=Math.abs(vy)
+ if(Math.max(ax,ay)<.035)return
+ // Retain the previous axis through a narrow band around the diagonal.
+ const useY=verticalFace?ay>ax*.82:ay>ax*1.22
+ if(useY)verticalFace=Math.sign(vy)
+ else{verticalFace=0;face=Math.sign(vx)}
+}
+// Hand positions in the original PixelLab cells, before facing mirroring.
+const grips=[
+ [[32,42],[33,53],[55,59],[64,54],[73,54],[73,58],[48,58],[41,55]],
+ [[64,58],[63,61],[65,65],[67,58],[63,66],[63,59]],
+ [[74,65],[79,65],[80,59],[75,59],[74,55],[75,52]]
+]
+function carry(row,f){
+ const [a,b]=grips[row][f],north=row===2
+ const x0=Math.round(row?a*96/136-48:a*68/128-34)
+ const y0=Math.round(row?b*85/120-79:b*68/128-61)
+ c.save();c.translate(x0,y0)
+ if(north)c.scale(-1,1)
+ const sway=Math.sin(stridePhase*TAU)*.12
+ function block(x,y,w,h,color){
+  c.fillStyle='#191522';c.fillRect(x-1,y-1,w+2,h+2)
+  c.fillStyle=color;c.fillRect(x,y,w,h)
+ }
+ if(slot===0){
+  block(-5,-4,9,9,'#be4940');block(-5,-4,7,2,'#ffac76')
+ }else if(slot===1){
+  c.rotate((row?-.92:-.46)+sway)
+  block(-4,-1,10,3,'#a96a40')
+  c.fillStyle='#191522';c.beginPath();c.moveTo(-4,-4);c.lineTo(-41,0);c.lineTo(-4,4);c.fill()
+  c.fillStyle='#d7e4ff';c.beginPath();c.moveTo(-5,-3);c.lineTo(-39,0);c.lineTo(-5,2);c.fill()
+  block(-6,-6,3,12,'#efb255')
+ }else if(slot===2){
+  c.rotate((row?1.31:.22)+sway)
+  block(-34,-1,58,2,'#c3884b');block(-40,-3,9,6,'#86ecff');block(-44,-1,5,2,'#eefeff')
+ }else if(slot===3){
+  c.rotate((row?-.63:-.28)+sway)
+  block(-22,-1,30,3,'#be8049');block(-30,-10,14,20,'#9b79bc');block(-29,-9,12,3,'#f0d7ff')
+ }else{
+  c.rotate(sway)
+  block(-10,-18,1,36,'#ebd5b9')
+  for(let j=-5;j<=5;j++)block(-Math.round(j*j*.42)-1,j*3.5-1,3,4,'#c08341')
+  block(-18,-1,22,2,'#a8ffbe')
+ }
+ block(-2,-2,5,5,slot===0?'#dc5650':'#493844')
  c.restore()
+}
+function drawRun(){
+ const row=verticalFace===0?0:verticalFace>0?1:2
+ const f=Math.floor(stridePhase*grips[row].length)
+ if(row)c.translate(row===1?-6:3,0)
+ if(row)drawVertical(row-1,f+1)
+ else c.drawImage(run,f*128,0,128,128,-34,-64,68,68)
+ carry(row,f)
 }
 // PixelLab rows alternate normal/charged for each weapon.
 const contact=[3,5,4,5,4,7,5,6,4,7]
@@ -1010,8 +1060,10 @@ function loop(now){
  hud('attack',(held===1?'최대':held>=.65?'강공':'차지')+' 피해 '+geometry(slot,held).damage)
  }
  bank+=dt;while(bank>=1/30){step(1/30);bank-=1/30}
+ const oldX=x,oldY=y
  const speed=respawn||pending?0:charging?85:195
  x=clamp(x+vx*speed*dt,37,W-37);y=clamp(y+vy*speed*dt,46,H-38)
+ if(dt>0)trackStride(x-oldX,y-oldY)
  c.save();c.translate(...cameraKick())
  c.fillStyle='#30323c';c.fillRect(-18,-18,W+36,H+36);c.drawImage(ground,0,0)
  renderArmy()
@@ -1028,19 +1080,19 @@ function loop(now){
  }
  c.fillStyle='#07162399';c.beginPath();c.ellipse(0,-23,25,35,0,0,TAU);c.fill();ring(0,0,22,'#151626',6);ring(0,0,22,'#72fcdc',3)
  if(charging)turn(aim())
- else if(!pending&&age>=delay&&Math.hypot(vx,vy)>.15)turn(Math.atan2(vy,vx))
+ else if(!pending&&age>=delay)faceTravel()
  if(!verticalFace)c.scale(-face,1)
  const free=!pending&&!charging&&age>=delay
  const hurt=free&&guard>0&&guard<=.48
- const moving=free&&(vx||vy)&&!hurt
- if(verticalFace&&moving)drawVertical(Number(verticalFace<0),1+Math.floor(clock*14)%6)
+ const moving=free&&travel>.001&&!hurt
+ if(moving)drawRun()
  else if(verticalFace&&hurt){c.translate(0,-Math.round(4*guard/.48));drawCombat()}
- else if(hurt||moving){
-  const frame=hurt?Math.min(10,Math.floor((.48-guard)*23)):Math.floor(clock*16)%9
-  c.drawImage(moving?run:hero,frame*128,hurt?128:0,128,128,-34,-61,68,68)
+ else if(hurt){
+  const frame=Math.min(10,Math.floor((.48-guard)*23))
+  c.drawImage(hero,frame*128,128,128,128,-34,-61,68,68)
+  carry(0,2)
  }else drawCombat()
  c.restore()
- if(!verticalFace&&(moving||hurt)&&slot!==1)gear()
  c.fillStyle='#83ffdf';c.beginPath();c.moveTo(x-7,y-72);c.lineTo(x+7,y-72);c.lineTo(x,y-65);c.fill()
  c.fillStyle='#291426';c.fillRect(x-22,y-79,44,5);c.fillStyle=hp<35?'#ff6950':'#65facb';c.fillRect(x-22,y-79,44*hp/100,5)
  if(guard>0&&guard<=.48)ring(x,y,26,'#ff987e',3)
