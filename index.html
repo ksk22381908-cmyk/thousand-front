@@ -777,7 +777,15 @@ function aim(){
  }
  return angle
 }
-// At equal charge, each attack shares one area × damage budget.
+// Use the same timings for gameplay and damage. One hit stop per swing.
+function attackTiming(id,p){
+ const w=weapons[id],charged=p>=.65
+ const wind=anticipation[id]*(charged?.75:1)
+ const recovery=w.cool+(charged?.095:0)
+ const stop=impacts[id*2+Number(charged)].profile.stop/1000
+ return {wind,recovery,cycle:p*w.time+wind+stop+recovery}
+}
+// Match the sword's area-weighted sustained DPS at the same charge fraction.
 function geometry(id,p){
  const sword=Math.PI*(120+72*p)**2
  const radius=[94+60*p,120+72*p,0,103+65*p][id]
@@ -795,7 +803,10 @@ function geometry(id,p){
   area=sword/(3-.5*p)
   width=2*area/(B+Math.sqrt(B*B-4*A*area))
  }
- return {radius,half,length,width,n,area,damage:Math.round(sword*(3+3*p)/area)}
+ const timing=attackTiming(id,p)
+ const budget=sword*(3+3*p)/attackTiming(1,p).cycle
+ const damage=Math.round(budget*timing.cycle/area+1e-9)
+ return {radius,half,length,width,n,area,damage,...timing}
 }
 function pattern(p){
  const path=new Path2D(),angle=aim()
@@ -896,13 +907,14 @@ function fire(){
  charging=false;power=held
  const charged=power>=.65
  const row=slot*2+Number(charged)
- pending={...pattern(power),power,row,elapsed:0,from:charged?ready[slot]:1,duration:anticipation[slot]*(charged?.75:1)}
+ const attack=pattern(power)
+ pending={...attack,power,row,elapsed:0,from:charged?ready[slot]:1,duration:attack.shape.wind}
  turn(pending.angle)
  btn.onpointercancel()
 }
 function impact(){
  ox=x;oy=y;radius=strike.shape.radius
- delay=weapon.cool+(strike.row%2?.095:0)
+ delay=strike.shape.recovery
  const cs=Math.cos(strike.angle),sn=Math.sin(strike.angle)
  turn(strike.angle)
  const preset=impacts[strike.row]
@@ -946,7 +958,7 @@ const slots=weapons.map((w,i)=>{
  const stat=document.createElement('small')
  stat.textContent=' '+geometry(i,0).damage+'→'+geometry(i,1).damage
  el.append(stat)
- el.title='기본 피해 → 최대 차지 피해';el.style.setProperty('--ink',w.color)
+ el.title='기본 피해 → 최대 차지 피해 · 명중 시 공격 주기 '+[0,1].map(p=>attackTiming(i,p).cycle.toFixed(2)+'초').join(' → ');el.style.setProperty('--ink',w.color)
  el.setAttribute('aria-pressed',i===slot)
  el.onclick=()=>{
   if(slot===i)return
