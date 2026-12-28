@@ -903,7 +903,6 @@ function drawRun(){
 }
 // PixelLab rows alternate normal/charged for each weapon.
 const contact=[3,5,4,5,4,7,5,6,4,7]
-const ready=[4,3,6,3,6]
 const anticipation=[.055,.085,.075,.15,.09]
 let pending=null,verticalFace=0
 function turn(angle){
@@ -925,28 +924,62 @@ function advanceAttack(dt){
   impact()
  }
 }
-function drawCombat(){
- const active=strike&&age<delay&&strike.id===slot
- let row=slot*2,frame=0
+// Pose keys are indexed in the original atlas. The final wind-up key is
+// held until release. Contact itself is drawn only after impact() runs.
+const choreography=[
+ // prep thresholds, release keys, recovery keys (% of cooldown), body travel
+ {prep:[.04,.25],swing:[1,2],back:[[0,3],[18,4],[32,5],[47,6],[69,7],[86,8]],step:4},
+ {prep:[.65,.72,.81,.92],swing:[1,2,3,4],back:[[0,5],[10,6],[21,7],[36,8],[48,9],[62,10],[78,11],[91,12]],step:7},
+ {prep:[.04,.24,.49],swing:[1,2,3],back:[[0,4],[13,5],[37,6],[62,7],[84,8]],step:3},
+ {prep:[.65,.69,.8],swing:[2,3,4],back:[[0,5],[10,6],[21,7],[33,8],[47,9],[60,10],[74,11],[90,12]],step:4},
+ {prep:[.05,.25,.48],swing:[1,2,3],back:[[0,4],[15,5],[35,6],[63,7],[82,8]],step:6},
+ {prep:[.65,.69,.76,.82,.88,.94],swing:[2,4,6],back:[[0,7],[12,8],[30,9],[50,10],[71,11],[90,12]],step:10},
+ {prep:[.04,.22,.41,.57],swing:[1,2,3,4],back:[[0,5],[26,6],[54,7],[82,8]],step:4},
+ {prep:[.65,.71],swing:[2,3,4,5],back:[[0,6],[7,7],[16,8],[28,9],[42,10],[65,11],[91,12]],step:6},
+ {prep:[.04,.22,.48],swing:[1,2,3],back:[[0,4],[14,5],[37,6],[63,7],[81,8]],step:-2},
+ {prep:[.65,.68,.72,.78,.85,.94],swing:[3,5,6],back:[[0,7],[8,8],[21,9],[36,10],[62,11],[87,12]],step:-4}
+]
+function prepare(row,p){
+ const keys=choreography[row].prep
+ let f=0
+ while(f<keys.length&&p>=keys[f])f++
+ if(row===7)return 3 // enter the leap only after the planted hold
+ if(row===3)return Math.max(2,f)
+ if(row===9)return Math.max(3,f)
+ return f
+}
+function poseAt(){
  if(charging){
-  if(held>.18){
-   row++
-   frame=Math.min(ready[slot],1+Math.floor((held-.18)*ready[slot]/.49))
-  }else frame=held>.09?1:0
- }else if(pending){
-  row=pending.row
-  frame=pending.from+Math.floor((contact[row]-pending.from)*pending.elapsed/pending.duration)
- }else if(active){
-  row=strike.row
-  const end=row%2?12:8
-  frame=contact[row]+Math.floor((end-contact[row]+1)*age/delay)
+  const row=slot*2+Number(held>=.65)
+  // Use the grounded overhead pose until release; the charged clip starts airborne.
+  return [row,prepare(row,held),-Math.round(held*(slot===4?0:2))]
  }
+ if(pending){
+  const {row,from,duration,elapsed}=pending
+  const {swing,step}=choreography[row],u=elapsed/duration
+  const f=Math.max(from,swing[Math.min(swing.length-1,Math.floor(u*swing.length))])
+  return [row,f,Math.round((row%2?-2:0)+Math.max(0,step)*u*u*.55)]
+ }
+ if(strike&&age<delay&&strike.id===slot){
+  const {row}=strike,{back,step}=choreography[row],u=age/delay
+  let i=0
+  while(i+1<back.length&&u*100>=back[i+1][0])i++
+  const t=Math.min(1,u/(slot===3?.86:.7))
+  return [row,back[i][1],Math.round(step*(1-t*t*(3-2*t)))]
+ }
+ return [slot*2,0,0]
+}
+function drawCombat(){
+ const [row,frame,shift]=poseAt()
+ c.save()
+ if(verticalFace)c.translate(0,verticalFace*shift)
+ else c.translate(-shift,0)
  if(verticalFace){
   const n=slot*2+Number(verticalFace<0)
   drawVertical(n+2,sequences[n][row%2][frame])
-  return
- }
- c.drawImage(attacks,frame*192,row*160,192,160,-51,-74,102,85)
+ }else if(charging&&row===7)c.drawImage(attacks,4*192,6*160,192,160,-51,-74,102,85)
+ else c.drawImage(attacks,frame*192,row*160,192,160,-51,-74,102,85)
+ c.restore()
 }
 function begin(){
  if(paused||respawn||charging||pending||age<delay)return
@@ -958,7 +991,7 @@ function fire(){
  const charged=power>=.65
  const row=slot*2+Number(charged)
  const attack=pattern(power)
- pending={...attack,power,row,elapsed:0,from:charged?ready[slot]:1,duration:attack.shape.wind}
+ pending={...attack,power,row,elapsed:0,from:prepare(row,power),duration:attack.shape.wind}
  turn(pending.angle)
  btn.onpointercancel()
 }
@@ -1075,16 +1108,19 @@ function loop(now){
  feedback.draw(c)
  if(!respawn){c.save();c.translate(Math.round(x),Math.round(y))
  if(strike?.connected&&age<.14&&!charging&&!pending){
-  const kick=impacts[strike.row].profile.recoil*(1-age/.14)**2
+  const k=age/.14
+  const kick=impacts[strike.row].profile.recoil*.55*Math.sin(Math.PI*k)*(1-k)
   c.translate(-Math.round(kick*Math.cos(strike.angle)),-Math.round(kick*Math.sin(strike.angle)))
  }
  c.fillStyle='#07162399';c.beginPath();c.ellipse(0,-23,25,35,0,0,TAU);c.fill();ring(0,0,22,'#151626',6);ring(0,0,22,'#72fcdc',3)
  if(charging)turn(aim())
- else if(!pending&&age>=delay)faceTravel()
- if(!verticalFace)c.scale(-face,1)
- const free=!pending&&!charging&&age>=delay
+ else if(!pending&&(age>=delay||strike?.id!==slot))faceTravel()
+ const settled=strike?.id===slot&&age<delay&&poseAt()[1]===(strike.row%2?12:8)
+ const free=!pending&&!charging&&(age>=delay||settled)
  const hurt=free&&guard>0&&guard<=.48
  const moving=free&&travel>.001&&!hurt
+ if(moving&&settled)faceTravel()
+ if(!verticalFace)c.scale(-face,1)
  if(moving)drawRun()
  else if(verticalFace&&hurt){c.translate(0,-Math.round(4*guard/.48));drawCombat()}
  else if(hurt){
