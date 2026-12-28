@@ -34,6 +34,8 @@ nav [aria-pressed=true]{background:var(--ink);color:#10131d;border-color:transpa
 #officerHud{position:absolute;top:7px;left:8px;background:#191220e8;padding:5px 9px 7px;color:#ffdc87;border-radius:7px;pointer-events:none;font-size:12px}
 #officerKills{margin-left:12px;color:#eee2d5;font-size:11px}
 #officerBar{height:3px;background:#ffb84c;margin-top:4px}
+nav button{font-size:12px;line-height:1.3}
+@media(max-width:540px){nav button{font-size:11px;word-break:keep-all}nav button small{display:block}}
 </style>
 <header><strong>천인전</strong><span id="score"><em id="rank" style="font-style:normal">내 격파</em><b id="kills">0</b><small id="goal"> / 1,000</small></span><span>아군<b id="allies">–</b></span><span>적군<b id="num">–</b></span><span>아군 전과<b id="friendly">0</b></span><span>HP<b id="hp">100</b></span><span>FPS<b id="fps">–</b></span><button id="full">전체 화면</button></header><div id="progress"><div id="bar"></div></div>
 <main><canvas></canvas><div id="officerHud"><span id="officer"></span><small id="officerKills"></small><div id="officerBar"></div></div><button id="sound" aria-pressed="true">소리 켬</button><div id="stick"><div id="knob"></div></div></main>
@@ -775,23 +777,44 @@ function aim(){
  }
  return angle
 }
+// At equal charge, each attack shares one area × damage budget.
+function geometry(id,p){
+ const sword=Math.PI*(120+72*p)**2
+ const radius=[94+60*p,120+72*p,0,103+65*p][id]
+ const half=.76+.42*p
+ const length=id===2?265+135*p:390+190*p
+ let width=34+32*p,n=0,area
+ if(id===0)area=half*radius**2
+ else if(id===1||id===3)area=Math.PI*radius**2
+ else if(id===2)area=width*length
+ else{
+  n=p>=.65?2:p>=.38?1:0
+  // Adjacent 12-degree rays overlap by halfWidth² * cot(6°).
+  // Solve for width so changing arrow count never causes a damage drop.
+  const count=2*n+1,B=length*count,A=(count-1)/(4*Math.tan(Math.PI/30))
+  area=sword/(3-.5*p)
+  width=2*area/(B+Math.sqrt(B*B-4*A*area))
+ }
+ return {radius,half,length,width,n,area,damage:Math.round(sword*(3+3*p)/area)}
+}
 function pattern(p){
  const path=new Path2D(),angle=aim()
+ const shape=geometry(slot,p)
+ const {half,length,width,n}=shape
  let center=0
  if(slot===0){
-  const half=.76+p*.42
-  path.moveTo(0,0);path.arc(0,0,94+60*p,-half,half);path.closePath()
- }else if(slot===1)path.arc(0,0,120+72*p,0,TAU)
- else if(slot===2)path.rect(-6,-17-16*p,265+135*p,34+32*p)
- else if(slot===3){center=66+30*p;path.arc(center,0,103+65*p,0,TAU)}
+  path.moveTo(0,0);path.arc(0,0,shape.radius,-half,half);path.closePath()
+ }else if(slot===1)path.arc(0,0,shape.radius,0,TAU)
+ else if(slot===2)path.rect(-6,-width/2,length,width)
+ else if(slot===3){center=66+30*p;path.arc(center,0,shape.radius,0,TAU)}
  else{
-  const n=p>=.65?2:p>=.38?1:0
+
   for(let i=-n;i<=n;i++){
-   const ray=new Path2D();ray.rect(0,-9,390+190*p,18)
+   const ray=new Path2D();ray.rect(0,-width/2,length,width)
    path.addPath(ray,new DOMMatrix().rotate(i*12))
   }
  }
- return {path,angle,center,color:weapon.color,id:slot}
+ return {shape,path,angle,center,color:weapon.color,id:slot}
 }
 function trace(s,a,b,k){
  c.save();c.translate(a,b);c.rotate(s.angle)
@@ -878,7 +901,7 @@ function fire(){
  btn.onpointercancel()
 }
 function impact(){
- ox=x;oy=y;radius=120+power*72
+ ox=x;oy=y;radius=strike.shape.radius
  delay=weapon.cool+(strike.row%2?.095:0)
  const cs=Math.cos(strike.angle),sn=Math.sin(strike.angle)
  turn(strike.angle)
@@ -891,13 +914,13 @@ function impact(){
  const along=a*cs+b*sn,side=b*cs-a*sn
  if(u.t<.58)continue
  // Circular sweeps include the aim axis even at subpixel angles.
- const inside=slot===1?d<=radius:slot===3?Math.hypot(along-strike.center,side)<=103+65*power:probe.isPointInPath(strike.path,along,side)
+ const inside=slot===1?d<=radius:slot===3?Math.hypot(along-strike.center,side)<=radius:probe.isPointInPath(strike.path,along,side)
  if(!inside)continue
  const t=slot===1||slot===0?Math.atan2(b,a):slot===3?strike.angle+Math.atan2(side,along-strike.center):strike.angle
  const distance=(along-strike.center)**2+side*side
  if(distance<nearest){nearest=distance;point=u}
  const speed=preset.push*(1+.1*power)*(slot===1?1.2-.55*d/radius:1)
- const damage=power>=.65?5:slot===1&&d>=radius*.62?2:3
+ const damage=strike.shape.damage
  wound(u,damage,"player");u.flash=preset.profile.flash/1000;if(!u.boss){
    const resistance=u.hp?ranks[u.type].armor:1
    u.height=preset.lift*resistance;u.t=0
@@ -919,7 +942,11 @@ btn.onpointerup=fire
 btn.onpointercancel=()=>{charging=false;btn.style.setProperty('--charge','0%');btn.textContent=weapon.label}
 const slots=weapons.map((w,i)=>{
  const el=document.createElement('button')
- el.textContent=w.name;el.style.setProperty('--ink',w.color)
+ el.textContent=w.name
+ const stat=document.createElement('small')
+ stat.textContent=' '+geometry(i,0).damage+'→'+geometry(i,1).damage
+ el.append(stat)
+ el.title='기본 피해 → 최대 차지 피해';el.style.setProperty('--ink',w.color)
  el.setAttribute('aria-pressed',i===slot)
  el.onclick=()=>{
   if(slot===i)return
@@ -968,7 +995,7 @@ function loop(now){
  if(charging){
  held=Math.min(1,held+dt/weapon.time)
  btn.style.setProperty('--charge',held*100+'%')
- btn.textContent=held===1?'놓아서 발동':held>=.65?'강공격 준비':'차지 '+Math.floor(held*100)+'%'
+ hud('attack',(held===1?'최대':held>=.65?'강공':'차지')+' 피해 '+geometry(slot,held).damage)
  }
  bank+=dt;while(bank>=1/30){step(1/30);bank-=1/30}
  const speed=respawn||pending?0:charging?85:195
