@@ -1,0 +1,206 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>천인전 · Game FX Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1240px;background:#10121a;color:#edeef5;font:600 14px system-ui;padding:16px}header,.row,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:16px}h1{margin:0;font:800 22px system-ui;letter-spacing:-1px}em{font-style:normal;color:#75e6ce}small,#msg{color:#9dabc5;font-size:12px}
+button,select,a{font:inherit;font-size:13px;color:inherit;border:1px solid #384052;background:#222836;padding:9px 12px;border-radius:7px;cursor:pointer;text-decoration:none;touch-action:manipulation}button:hover,a:hover{border-color:#75e6ce}.on,.main{color:#0b2521;background:#75e6ce;border-color:#75e6ce}nav button{flex:1;white-space:nowrap}article{background:#191d28;padding:14px;border-radius:12px;border:1px solid #31394b}main{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(320px,1fr);gap:12px}section{min-width:0}.stage{position:relative;overflow:hidden;background:#323644;border-radius:8px;margin:8px 0;aspect-ratio:640/300}iframe{border:none;width:100%;height:100%;pointer-events:none}.stage b,.stage output{position:absolute;background:#10141dd9;top:7px;padding:5px 9px;border-radius:4px;left:8px;font-size:12px}.stage output{left:auto;right:8px;color:#fff}.stage b{color:#ffcb74}#B b{color:#76e9cd}label{display:grid;grid-template-columns:100px 1fr 74px;align-items:center;min-height:39px;font-size:13px}label output{text-align:right;color:#78e7ce;font:600 12px monospace}input{width:100%;accent-color:#75e6ce;margin:0;min-width:0}hr{border:0;border-top:1px solid #333a4b;margin:12px 0}.row{margin:8px 0}#msg{min-height:22px;margin:8px 0}#fps{margin-left:auto;color:#75e6ce}
+@media(max-width:780px){body{padding:8px}main{display:block}article{padding:10px}button,a,select{padding:9px 7px;font-size:12px}header{margin-bottom:9px}h1{font-size:18px}.row,nav{gap:4px}.stage{margin:4px 0}label{min-height:43px}article{margin-top:8px}}
+
+#seek{height:20px;touch-action:pan-y}#timeline{display:grid;grid-template-columns:1fr 70px;align-items:center;gap:10px}
+#time{color:#efc47a;text-align:right;font:600 12px monospace}
+#controls label{grid-template-columns:110px 1fr 85px}
+#controls label small{font:11px monospace;color:#8c9bb1;margin-left:6px}
+#controls input{height:30px}
+#controls output{white-space:nowrap}
+#controls .changed{color:#ffcb74}
+section{position:sticky;top:0;align-self:start;background:#10121a;z-index:2;padding:4px 0}
+@media(min-width:781px){.stage{max-height:calc((100dvh - 255px)/2);width:100%;aspect-ratio:640/300}section{min-width:0}.stage iframe{background:#181d27}}
+@media(max-width:780px){.stage{max-height:21dvh;width:100%;aspect-ratio:640/300}#controls label{grid-template-columns:106px 1fr 70px}section{box-shadow:0 4px 10px #10121ac9}header .row{margin:0}nav button{padding:9px 3px}.stage b,.stage output{font-size:10px;padding:3px 6px}#fps{font-size:10px}.row{margin:5px 0}#status{font-size:11px}}
+@media(max-height:570px) and (orientation:landscape){body{padding:6px}main{display:grid;grid-template-columns:55% 1fr;gap:8px}.stage{max-height:calc((100dvh - 208px)/2);width:100%}article{margin:0}section{position:sticky}#controls label{grid-template-columns:92px 1fr 65px}button,select,a{padding:5px;font-size:11px}nav button{padding:6px 3px}header{margin:0}#status{display:none}}
+@media(max-height:450px) and (orientation:landscape){.stages:has(#A:not([hidden])){display:flex;gap:4px}.stage{max-height:42dvh}.stage b,.stage output{font-size:9px;padding:2px 4px}.stage output{top:auto;bottom:0}}
+#tracks{display:grid;gap:3px;margin-top:6px;position:relative;width:calc(100% - 80px)}
+#tracks div{height:6px;background:#282d3a;position:relative;border-radius:3px;overflow:hidden}
+#tracks i{position:absolute;height:100%}
+#tracks:after{content:"";position:absolute;left:var(--head,0%);top:-2px;bottom:-2px;width:2px;background:#fff}
+#tracks div:first-child{opacity:.74}
+#controls input[type=checkbox]{width:14px;height:16px;margin-right:5px;vertical-align:middle}
+#controls label span{white-space:nowrap}
+#controls label small{margin-left:3px;font-size:10px}
+@media(max-height:700px) and (orientation:portrait){.stage{max-height:17dvh}#status{display:none}}
+@media(max-width:370px){#controls label{font-size:12px}.row button,select{padding:7px 4px}}
+#controls label span{display:grid;grid-template-columns:20px auto;align-items:center;line-height:1.25}
+#controls label small{grid-column:2;margin:1px 0 0;color:#a2b2cb}
+#controls label small:before{content:'A '}
+#controls input[type=checkbox]{grid-row:span 2}
+#controls label{min-height:43px}
+@media(max-width:780px) and (orientation:portrait){#controls label{scroll-margin-top:68dvh}#controls{padding-bottom:12px}.stage{max-height:18dvh}}
+@media(max-height:570px) and (orientation:landscape){#controls label{font-size:12px;grid-template-columns:96px 1fr 68px}#controls input[type=range]{width:96%}}
+</style>
+<header><h1>천인전 <em>FX LAB</em></h1><div class="row"><button id="share">링크 복사</button><a href="./index.html?lab2" target="_blank">전투 열기 ↗</a></div></header>
+<main><section>
+<nav id="weapons"></nav>
+<div class="row"><button id="basic">기본</button><button id="heavy">차지</button>
+<select id="crowd" aria-label="표적"><option value="1">병사 1</option><option value="10">병사 10</option><option selected value="50">병사 50</option><option value="100">병사 100</option><option value="1000">병사 1,000</option><option value="-1">적장</option></select>
+<button id="compare" class="on">A/B 비교</button><small id="fps"></small></div>
+<div class="stages"><div class="stage" id="A"><iframe title="기준" src="./index.html?lab2&stage=A"></iframe><b>A · 기본값</b><output></output></div>
+<div class="stage" id="B"><iframe title="조정" src="./index.html?lab2&stage=B"></iframe><b>B · 조정값</b><output></output></div></div><div id="tracks" aria-label="위 A · 아래 B · 준비, 타격, 복귀 시간"></div><div id="timeline"><input id="seek" type="range" min="0" step="1" max="150" value="0" aria-label="시간 이동"><output id="time">0 ms</output></div>
+<div class="row"><button id="run" class="main">▶ 다시 공격</button><button id="auto" class="on">반복</button><button id="pause">정지</button><select id="rate" aria-label="재생 속도"><option value="1">1×</option><option value=".5">0.5×</option><option value=".25">0.25×</option></select><button id="audio">소리 꺼짐</button></div>
+<small id="status">두 화면을 준비하고 있습니다.</small></section>
+<article><div class="row"><strong id="title">에셋 로딩 중…</strong><button id="reset" style="margin-left:auto">초기화</button></div>
+<div class="row"><button id="pin">B를 A로 고정</button><button id="clear">A 기본값</button><button id="copy">설정 복사</button></div><div id="controls"></div><hr>
+<div class="row"><button id="save">저장</button><button id="load">불러오기</button><button class="main" id="apply">게임 적용</button><button id="undo">적용 해제</button></div>
+<div id="msg" role="status"></div><small id="explain">선택한 무기·공격에만 적용됩니다. 같은 브라우저에서 전투를 새로 열어 확인하세요.</small></article></main>
+<script>
+const $=id=>document.getElementById(id), panes=['A','B'].map(id=>$(id).querySelector('iframe').contentWindow)
+const key='front.fx.v1',read=k=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch{return {}}}
+let row=2,values={},stages,defaults,fields,elapsed=0,paused=false,repeat=true,compare=true,sound=false,previous=0,fps=0,stamp=0
+function say(m){$('msg').textContent=m}
+function press(id,v){$(id).classList.toggle('on',v)}
+const fixed=1000/60,pins={}
+let tick=0,carry=0,pendingSeek=null
+function base(){return pins[row]||defaults[row]}
+function tracks(){
+ const max=+$('seek').max*fixed
+ $('tracks').replaceChildren()
+ for(const v of compare?[base(),values[row]]:[values[row]]){
+  const el=document.createElement('div')
+  function bar(start,len,color){
+   const i=document.createElement('i')
+   i.style.cssText='background:'+color+';left:'+start/max*100+'%;width:'+len/max*100+'%'
+   el.append(i)
+  }
+  if(row===10){
+   bar(0,v.sk_charge,'#768aff');bar(v.sk_charge,1200,'#65dbc4')
+   bar(v.sk_charge,v.sk_laser,'#ff9d5a')
+  }else{
+   const [ch,wind,back]=stages[0].timing(row)
+   const contact=(ch+wind)*fixed
+   bar(0,contact,'#889aff');bar(contact,v.stop,'#ffad61')
+   bar(contact+v.stop,back,'#65dbc4')
+  }
+  $('tracks').append(el)
+ }
+}
+function stats(){
+ tracks()
+ const d=Object.keys(fields).filter(k=>values[row][k]!==base()[k]).length
+ $('status').textContent=(row===10?'스킬 실험 전용':'준비 · 히트스톱 · 복귀')+'  /  A와 다른 값 '+d+'개'
+ $('A').querySelector('b').textContent=pins[row]?'A · 고정값':'A · 기본값'
+}
+function setup(mute){
+ tick=elapsed=carry=0
+ stages.forEach((st,i)=>{if(i||compare)st.reset(row,+$('crowd').value,i?values[row]:base(),!!i&&sound&&!mute)})
+}
+function advance(skip=false,stay=false){
+ if(!stay)tick++
+ elapsed=tick*fixed
+ stages.forEach((st,i)=>{
+  if(!i&&!compare)return
+  const r=st.frame(stay?0:fixed,skip)
+  if(!skip)$(i?'B':'A').querySelector('output').textContent=r[2]+' · '+r[0]+'회 명중'
+ })
+ if(!skip){$('tracks').style.setProperty('--head',tick/$('seek').max*100+'%');$('seek').value=tick;$('time').textContent=Math.round(elapsed)+' ms'}
+}
+function seekTo(n){
+ setup(true)
+ for(let i=0;i<n;i++)advance(i<n-1)
+ if(!n)advance(false,true)
+ paused=true;$('pause').textContent='계속'
+}
+function play(){
+ paused=false;$('pause').textContent='정지';elapsed=0;previous=0
+ pendingSeek=null;setup(false);advance(false,true)
+}
+function frame(t){
+ if(pendingSeek!==null){seekTo(pendingSeek);pendingSeek=null}
+ if(!paused){
+  carry+=Math.min(75,previous?t-previous:0)*$('rate').value
+  while(carry>=fixed&&tick<+$('seek').max){
+   carry-=fixed;advance(carry>=fixed&&tick+1<+$('seek').max)
+  }
+  if(tick>=+$('seek').max){
+   if(repeat)play()
+   else{paused=true;$('pause').textContent='계속'}
+  }
+  fps++
+ }
+ if(t-stamp>=700){$('fps').textContent=Math.round(fps*1000/(t-stamp))+' FPS';stamp=t;fps=0}
+ previous=t;requestAnimationFrame(frame)
+}
+function select(r){
+ row=r;const w=r>>1
+ fields=row===10?stages[0].skillFields:stages[0].fields
+ $('seek').max=row===10?230:r%2?150:96
+ for(const id of ['basic','heavy','crowd','apply','undo','audio'])$(id).hidden=row===10
+ $('explain').textContent=row===10?'발사체 실험 전용 · 폭발은 시각 효과입니다. 전투에는 적용되지 않습니다.':'선택 무기와 공격만 이 브라우저에 적용됩니다. 전투를 새로 열어 확인하세요.'
+ say('')
+ values[r]??={...defaults[r]}
+ $('title').textContent=row===10?'발사체 실험':stages[0].names[w]+(r%2?' · 차지':' · 기본 공격')
+ ;[...$('weapons').children].forEach((b,i)=>b.classList.toggle('on',w===i))
+ press('heavy',r%2);press('basic',!(r%2))
+ $('controls').replaceChildren()
+ for(const [k,[name,max,unit,step=1,min=0]] of Object.entries(fields)){
+  const el=document.createElement('label')
+  el.innerHTML='<span>'+name+'<small>'+base()[k]+'</small></span>'+'<input type="range" id="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'"><output></output>'
+  const input=el.querySelector('input'),out=el.querySelector('output')
+  input.value=values[r][k];out.textContent=input.value+unit
+  const toggle=document.createElement('input')
+  toggle.type='checkbox';toggle.setAttribute('aria-label',name+' 켜기')
+  input.setAttribute('aria-label',name)
+  el.firstChild.prepend(toggle);el.htmlFor=k+'Switch';toggle.id=k+'Switch'
+  let remembered=+input.value||base()[k]||Math.ceil(max/step/2)*step
+  toggle.onchange=()=>{
+   if(!toggle.checked)remembered=+input.value
+   input.value=toggle.checked?remembered:min
+   input.oninput();input.onchange()
+  }
+  function update(){toggle.checked=+input.value>min;out.classList.toggle('changed',values[r][k]!==base()[k]);out.textContent=input.value+unit}
+  update()
+  input.oninput=()=>{
+   values[r][k]=+input.value;update();stats()
+   if(paused)pendingSeek=tick
+   else if(row!==10)stages[1].update(row,values[r])
+  }
+  input.onchange=()=>{if(!paused)play()}
+  $('controls').append(el)
+ }
+ stats();play()
+}
+function init(){
+ stages=panes.map(p=>p.stage)
+ if(!stages.every(Boolean)){
+  if(performance.now()>30000){say('전투 로딩이 지연되고 있습니다. 페이지를 새로고침하세요.');return}
+  return setTimeout(init,100)
+ }
+ const a=stages[0];defaults=JSON.parse(JSON.stringify(a.defaults));fields=a.fields
+ defaults.push({sk_charge:0,sk_muzzle:0,sk_trail:0,sk_homing:0,sk_pierce:0,sk_split:1,sk_boom:0,sk_laser:0})
+ values[10]={sk_charge:1200,sk_muzzle:80,sk_trail:80,sk_homing:90,sk_pierce:6,sk_split:6,sk_boom:220,sk_laser:900}
+ ;[...a.names,"스킬"].forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>select(i===5?10:i*2+row%2);$('weapons').append(b)})
+ $('pin').onclick=()=>{pins[row]={...values[row]};select(row)}
+ $('clear').onclick=()=>{delete pins[row];select(row)}
+ $('seek').oninput=()=>{pendingSeek=+$('seek').value}
+ $('copy').onclick=async()=>{
+  const text=$('title').textContent+' 효과를 다음 설정으로 적용해 줘. '+Object.entries(fields).map(([k,[label,,unit]])=>label+' '+values[row][k]+unit).join(', ')
+  try{await navigator.clipboard.writeText(text);say('설정 문장 복사 완료')}catch{prompt('설정 문장',text)}
+ }
+ $('basic').onclick=()=>select(row&~1);$('heavy').onclick=()=>select(row|1)
+ $('crowd').onchange=play;$('run').onclick=play
+ $('auto').onclick=()=>{press('auto',repeat=!repeat);if(repeat)play()}
+ $('compare').onclick=()=>{press('compare',compare=!compare);tracks();$('A').hidden=!compare;play()}
+ $('pause').onclick=()=>{if(paused&&tick>=+$('seek').max)return play();paused=!paused;if(!paused)stages[1].audio(sound);$('pause').textContent=paused?'계속':'정지'}
+ $('audio').onclick=()=>{sound=!sound;if(sound)stages[1].unlock();$('audio').textContent=sound?'B 소리 켬':'소리 꺼짐';play()}
+ $('reset').onclick=()=>{delete values[row];select(row)}
+ function store(k,v,m){try{const data=read(k);if(v)data[row]=v;else delete data[row];localStorage.setItem(k,JSON.stringify(data));say(m)}catch{say('브라우저 저장 권한을 확인하세요.')}}
+ $('save').onclick=()=>store(key+'.save',values[row],'현재 설정을 저장했습니다.')
+ $('load').onclick=()=>{const v=read(key+'.save')[row];if(!v)return say('저장된 설정이 없습니다.');values[row]=v;select(row);say('저장본을 불러왔습니다.')}
+ $('apply').onclick=()=>store(key,values[row],'적용 완료 · 전투 열기에서 확인하세요.')
+ $('undo').onclick=()=>store(key,null,'게임 기본값으로 복원했습니다.')
+ $('share').onclick=async()=>{location.hash=[row,$('crowd').value,...Object.keys(fields).map(k=>values[row][k])].join(',');try{await navigator.clipboard.writeText(location.href);say('조합 링크 복사 완료')}catch{prompt('링크 복사',location.href)}}
+ const [r,n,...args]=location.hash.slice(1).split(',').map(Number)
+ if(r===10)fields=a.skillFields
+ if(Number.isInteger(r)&&defaults[r]&&[1,10,50,100,1000,-1].includes(n)&&args.length===Object.keys(fields).length){
+  row=r;$('crowd').value=n;values[row]={...defaults[row]}
+  Object.keys(fields).forEach((k,i)=>{const v=args[i];if(Number.isFinite(v)&&v>=(fields[k][4]||0)&&v<=fields[k][1]&&v%(fields[k][3]||1)===0)values[row][k]=v})
+ }
+ select(row);stamp=performance.now();requestAnimationFrame(frame)
+}
+init()
+</script></html>

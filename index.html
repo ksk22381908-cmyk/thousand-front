@@ -382,7 +382,7 @@ function transient(hz,end,seconds,amp,type='sine',offset=0){
  if(!soundOn||audioCtx?.state!=='running')return
  const t=audioCtx.currentTime+offset,o=audioCtx.createOscillator(),g=audioCtx.createGain()
  o.type=type;o.frequency.setValueAtTime(hz,t);o.frequency.exponentialRampToValueAtTime(end,t+seconds)
- g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(amp,t+.003)
+ g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(amp*impacts[strike.row].profile.volume/originalImpacts[strike.row].profile.volume,t+.003)
  g.gain.exponentialRampToValueAtTime(.0001,t+seconds)
  o.connect(g).connect(audioCtx.destination);o.start(t);o.stop(t+seconds)
  o.onended=()=>{o.disconnect();g.disconnect()}
@@ -408,7 +408,7 @@ const feedback=new HitFeedback({
  },
  haptic(ms){
   const pattern=strike.milestone?[40,60,80]:strike.row%2?[[12,24,ms],[ms,28,12],[9,16,ms],[ms,40,24],[8,20,ms]][strike.id]:ms
-  navigator.vibrate?.(pattern)
+  if(!labStage||soundOn)navigator.vibrate?.(pattern)
  }
 })
 function registerHit(s,point,count){
@@ -435,6 +435,7 @@ function cameraKick(){
  const axis=feedback.events.findLast(e=>e.t<e.p.duration)?.axis||0
  return [Math.round(a*Math.cos(axis)-b*Math.sin(axis)),Math.round(a*Math.sin(axis)+b*Math.cos(axis))]
 }
+
 
 </script>
 <script>/* PixelFX · https://pixelfx.io/licenses/
@@ -507,7 +508,7 @@ function paintStrike(s,elapsed){
  if(k>=1)return
  const ease=1-(1-k)**2
  c.save();c.translate(ox,oy-10);c.rotate(s.angle)
- c.globalAlpha=Math.min(1,(1-k)*3)*(s.connected?1:.55)
+ c.globalAlpha=impacts[s.row].alpha/100*Math.min(1,(1-k)*3)*(s.connected?1:.55)
  switch(s.id){
  case 0:
   if(charged)stamp('uppercut',k,rad*.44,0,51,74,rad/79)
@@ -628,6 +629,167 @@ function drawOfficerFX(u){
   c.rotate(u.sweepAngle)
   stamp('heavy-cleave',t,sweepRange*.72,0,110,88,1.1,1.1)
   c.restore()
+ }
+}
+
+</script>
+<script>const labStage=window.parent!==window&&location.search.includes('stage')
+const originalImpacts=JSON.parse(JSON.stringify(impacts))
+const tuningFields={
+ stop:['히트스톱',200,'ms'],push:['넉백 속도',800,'px/s'],lift:['띄우기',180,'px'],recoil:['반동',50,'px'],
+ shake:['흔들림',24,'px'],duration:['흔들림 시간',400,'ms',5],flash:['섬광',250,'ms'],sparks:['불꽃',80,'개'],wave:['충격파',180,'px',5],
+ trailDelay:['궤적 지연',350,'ms',5],trailMs:['궤적 시간',700,'ms'],scale:['효과 크기',180,'%'],alpha:['불투명도',100,'%'],volume:['타격음',100,'%'],vibration:['진동',100,'ms']
+}
+const labKey='front.fx.v1'
+function tuneRow(i,values={}){
+ const base=originalImpacts[i],out=impacts[i],data={}
+ for(const [key,[,max,,step=1]] of Object.entries(tuningFields)){
+  const v=values?.[key],fallback=base.profile[key]??base[key]??(key==="trailDelay"?0:100)
+  const n=Number.isFinite(v)?Math.min(max,Math.max(0,Math.round(v/step)*step)):fallback
+  data[key]=n
+  if(key in out.profile)out.profile[key]=n
+  else out[key]=n
+ }
+ return data
+}
+function paintTuned(s,t){
+ const p=impacts[s.row]
+ t-=p.trailDelay/1000
+ if(t<0||!p.trailMs||!p.scale||!p.alpha)return
+ c.save();c.translate(ox,oy);c.scale(p.scale/100,p.scale/100);c.translate(-ox,-oy)
+ paintStrike(s,t);c.restore()
+}
+let savedTuning={}
+if(labStage){
+ document.head.insertAdjacentHTML('beforeend','<style>header,footer,nav,#progress,#sound,#officerHud{display:none!important}body{padding:0}canvas{object-fit:contain}</style>')
+ soundOn=false
+}else{
+ try{savedTuning=JSON.parse(localStorage.getItem(labKey))||{}}catch{}
+}
+if(!labStage){
+ const link=document.createElement('a')
+ link.textContent='FX LAB ↗';link.href='./lab.html'
+ link.style.cssText='position:absolute;top:49px;right:8px;padding:7px;background:#101525d9;color:#83efdb;text-decoration:none;border-radius:6px;font-size:12px'
+ link.hidden=true
+ $('pause').addEventListener('click',()=>link.hidden=!paused)
+ for(const id of ['reset','density'])$(id).addEventListener('click',()=>link.hidden=true)
+ document.querySelector('main').append(link)
+}
+const loadedRows=impacts.map((_,i)=>tuneRow(i,savedTuning[i]))
+function bootStage(){
+ let ms=0,skill=null,randomState=74
+ Math.random=()=>((randomState=(1664525*randomState+1013904223)>>>0)/4294967296)
+ total=1;place()
+ window.stage={
+  fields:tuningFields,skillFields,defaults:loadedRows,names:weapons.map(w=>w.name),
+  timing(row){
+   const w=weapons[row>>1],timing=attackTiming(row>>1,row%2)
+   return [Math.ceil(w.time*60)*(row%2),Math.ceil(timing.wind*60),timing.recovery*1000]
+  },
+  update(row,v){if(row!==10)tuneRow(row,v)},
+  audio(v){soundOn=v},
+  unlock(){soundOn=true;unlockAudio()},
+  reset(row,count,values,audible){
+   randomState=74
+   if(row===10){skill=projectileRange(values);ms=0;return}
+   skill=null
+   slot=row>>1;weapon=weapons[slot];tuneRow(row,values)
+   feedback.reset();clearDeaths();fxCount=0;fxPoints[0].boss=false
+   soundOn=audible
+   clock=bank=ms=prev=0;age=5;strike=pending=null;delay=0;power=held=0
+   x=slot===4?93:slot===2?145:218;y=166;face=1;verticalFace=0
+   guard=5;hp=100;kills=0;earned=false;until=0
+   const boss=count===-1
+   seed=74
+   army=Array.from({length:boss?1:count},(_,i)=>{
+    const u={blue:false,boss,type:boss?3:i%10<6?0:i%10<9?1:2,p:rand()*TAU}
+    u.maxHp=ranks[u.type].hp;spawn(u,true)
+    u.x=i?x+26+rand()*(W-x-54):x+58;u.y=i?35+rand()*235:y
+    return u
+   })
+   general=army[0];general.arrived=-10;sizeGrid()
+   charging=true
+   if(!(row%2))fire()
+   loop(0,true)
+  },
+  frame(delta,skip=false){
+   ms+=delta
+   if(skill)return skill(ms,delta,skip)
+   loop(ms,skip)
+   if(charging&&held>=1)fire()
+   return [strike?.count??0,kills,charging?'준비':pending?'발동':feedback.freeze?'타격':age<delay?'복귀':'대기']
+  }
+ }
+}
+</script>
+<script>// Isolated projectile experiment. Shares the atlas, never writes to combat state.
+const skillFields={
+ sk_charge:['기 모으기',1600,'ms',25],sk_muzzle:['발사 섬광',120,'px'],sk_trail:['꼬리 길이',180,'px'],
+ sk_homing:['유도 회전',360,'°/s'],sk_pierce:['관통 횟수',8,'회'],sk_split:['발사 수',8,'발',1,1],
+ sk_boom:['폭발 지름',240,'px'],sk_laser:['예고선',1200,'ms',25]
+}
+function projectileRange(v){
+ const fireAt=v.sk_charge,beam=fireAt+v.sk_laser
+ const targets=Array.from({length:18},(_,i)=>({x:222+72*(i%6),y:72+78*Math.floor(i/6),flash:-1000}))
+ const shots=Array.from({length:v.sk_split},(_,j)=>({x:100,y:150,a:(j-(v.sk_split-1)/2)*.16,hit:new Set(),trail:[]}))
+ const pops=[]
+ let hits=0,zapped=false
+ return (ms,dt,skip)=>{
+  function damage(o){
+   o.flash=ms;hits++
+   if(v.sk_boom)pops.push({x:o.x,y:o.y,t:ms})
+  }
+  if(ms>=fireAt){
+   for(const b of shots){
+    if(b.done)continue
+    let near=Infinity,goal
+    for(const o of targets){
+     if(b.hit.has(o)||o.x<b.x-4)continue
+     const d=Math.hypot(o.x-b.x,o.y-b.y)
+     if(d<near){near=d;goal=o}
+    }
+    const step=Math.min(dt,ms-fireAt)/1000
+    if(goal&&v.sk_homing){
+     const limit=v.sk_homing*Math.PI/180*step
+     b.a+=clamp(Math.atan2(goal.y-b.y,goal.x-b.x)-b.a,-limit,limit)
+    }
+    b.x+=Math.cos(b.a)*465*step;b.y+=Math.sin(b.a)*465*step
+    b.trail.push([b.x,b.y])
+    if(b.trail.length>1+Math.round(v.sk_trail/7.75))b.trail.shift()
+    if(near<16){
+     damage(goal);b.hit.add(goal);b.done=b.hit.size>v.sk_pierce
+    }
+    if(b.x>W+10||b.y<0||b.y>H)b.done=true
+   }
+   if(v.sk_laser&&!zapped&&ms>=beam){
+    zapped=true
+    for(const o of targets)if(Math.abs(o.y-150)<15)damage(o)
+   }
+  }
+  if(skip)return
+  c.drawImage(ground,0,0)
+  for(const o of targets)c.drawImage(sprites[3+(ms-o.flash<105?2:0)],o.x-15,o.y-16,30,33)
+  c.save();c.translate(70,172);c.scale(-1,1)
+  c.drawImage(attacks,(ms<fireAt?Math.floor(ms/fireAt*6):ms<fireAt+210?7:0)*192,9*160,192,160,-51,-74,102,85);c.restore()
+  if(ms<fireAt)stamp('charge-up',ms/fireAt,96,150,142,119,.95)
+  const age=ms-fireAt
+  if(age>=0&&age<145&&v.sk_muzzle)stamp('crit-hit',age/145,105,150,84,83,v.sk_muzzle/95)
+  if(v.sk_laser&&ms<beam+175&&age>=0){
+   c.fillStyle=ms<beam?'#ff4558aa':'#83efff';const h=ms<beam?2:14
+   c.fillRect(101,150-h/2,W,h)
+   if(ms>=beam){c.fillStyle='white';c.fillRect(101,148,W,4)}
+  }
+  if(age>=0)for(const b of shots)if(!b.done){
+   c.strokeStyle='#90ffce';c.lineWidth=3;c.beginPath()
+   for(const pt of b.trail)c.lineTo(...pt)
+   c.stroke();c.save();c.translate(b.x,b.y);c.rotate(b.a)
+   stamp('arrow',(age%360)/360,0,0,92,16,.77);c.restore()
+  }
+  for(const e of pops.slice(-12)){
+   const u=(ms-e.t)/380
+   if(u<1)stamp('ground-slam',u,e.x,e.y,144,160,v.sk_boom/245)
+  }
+  return [hits,0,age<0?'차지':v.sk_laser&&ms<beam?'예고':'발사']
  }
 }
 </script>
@@ -793,7 +955,7 @@ function step(dt){
    if(u.hp<=0){
      if(u.landingFX&&u.t>=.58){deathAt(u);u.landingFX=false}
      u.wait-=dt
-     if(u.wait<=0)spawn(u,false)
+     if(!labStage&&u.wait<=0)spawn(u,false)
    }
    if(u.t<.58){
      u.x=clamp(u.x+u.v*dt,17,W-17);u.y=clamp(u.y+u.w*dt,28,H-17)
@@ -805,6 +967,7 @@ function step(dt){
    u.key=key;next[i]=heads[key];heads[key]=i
    if(u.blue){blueX+=u.x;blues++}else{redX+=u.x;reds++}
  }
+ if(labStage)return
  blueX=blues?blueX/blues:W*.2;redX=reds?redX/reds:W*.8
  // Alternate which team gets the first strike.
  for(let j=0;j<army.length;j++){
@@ -877,7 +1040,7 @@ function renderArmy(){
    }
  }
  drawDeaths()
- drawGeneral()
+ if(!labStage||general.boss)drawGeneral()
  hud('rank',earned?'천인 격파':'내 격파');$('goal').hidden=earned;hud('num',red);hud('allies',blue);hud('kills',kills.toLocaleString());hud('friendly',friendlyKills)
  hud('hp',Math.ceil(hp));$('bar').style.width=Math.min(100,kills/10)+'%'
 }
@@ -886,6 +1049,7 @@ function place(keep=false){
  const r=canvas.getBoundingClientRect()
  const ratio=r.width/r.height
  W=Math.round(Math.sqrt(540000*ratio));H=Math.round(W/ratio)
+ if(labStage){W=640;H=300}
  canvas.width=W;canvas.height=H;c.imageSmoothingEnabled=false
  if(keep===true&&oldW){
    for(const group of deathPool)for(const e of group)if(e.end>clock){e.x*=W/oldW;e.y*=H/oldH}
@@ -925,6 +1089,7 @@ const weapons=[
 let slot=1,weapon=weapons[1],strike,delay=0
 const probe=layer(1,1).getContext('2d')
 function aim(){
+ if(labStage)return 0
  if(Math.hypot(vx,vy)>.15)return Math.atan2(vy,vx)
  let best=Infinity,angle=verticalFace?verticalFace*Math.PI/2:face>0?0:Math.PI
  for(const u of army)if(!u.blue&&u.hp&&u.t>=.58){
@@ -938,7 +1103,7 @@ function attackTiming(id,p){
  const w=weapons[id],charged=p>=.65
  const wind=anticipation[id]*(charged?.75:1)
  const recovery=w.cool+(charged?.095:0)
- const stop=impacts[id*2+Number(charged)].profile.stop/1000
+ const stop=originalImpacts[id*2+Number(charged)].profile.stop/1000
  return {wind,recovery,cycle:p*w.time+wind+stop+recovery}
 }
 // Match the sword's area-weighted sustained DPS at the same charge fraction.
@@ -1183,6 +1348,7 @@ function impact(){
  }
  if(earned&&kills-prior<1000)banner='천인 격파 달성!';hud('hint',hit+'명 타격 · 직접 격파 +'+(kills-prior))
  $('attack').style.setProperty('--charge','0%');$('attack').textContent=weapon.label
+ strike.count=hit
  if(hit){
   strike.milestone=kills>=1000&&prior<1000
   registerHit(strike,point,hit)
@@ -1232,11 +1398,11 @@ $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exi
 document.onfullscreenchange=()=>$('full').textContent=document.fullscreenElement?'창 모드':'전체 화면'
 window.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)begin()}}
 window.onkeyup=e=>{if(e.code==='Space')fire()}
-window.onblur=()=>{stop();btn.onpointercancel()}
-window.onresize=()=>{stop();place(true);redraw=true}
+window.onblur=()=>{if(!labStage){stop();btn.onpointercancel()}}
+window.onresize=()=>{if(!labStage){stop();place(true);redraw=true}}
 
 let redraw=false,prev=performance.now(),acc=0,frames=0
-function loop(now){
+function loop(now,simulateOnly=false){
  const wall=(now-prev)/1000;prev=now
  if(wall<1){acc+=wall;frames++
  if(acc>=.5){$('fps').textContent=Math.round(frames/acc);frames=acc=0}
@@ -1255,6 +1421,7 @@ function loop(now){
  const speed=respawn||pending?0:charging?85:195
  x=clamp(x+vx*speed*dt,37,W-37);y=clamp(y+vy*speed*dt,46,H-38)
  if(dt>0)trackStride(x-oldX,y-oldY)
+ if(simulateOnly)return
  c.save();c.translate(...cameraKick())
  c.fillStyle='#30323c';c.fillRect(-18,-18,W+36,H+36);c.drawImage(ground,0,0)
  renderArmy()
@@ -1262,7 +1429,7 @@ function loop(now){
  c.beginPath();c.arc(a,b,r,0,TAU);c.lineWidth=width;c.strokeStyle=color;c.stroke()
  }
  if(charging)trace(pattern(held),x,y,-1)
- if(strike)paintStrike(strike,age)
+ if(strike)paintTuned(strike,age)
  feedback.draw(c)
  paintContacts()
  if(!respawn){c.save();c.translate(Math.round(x),Math.round(y))
@@ -1296,7 +1463,7 @@ function loop(now){
  c.textAlign='center';c.font='bold 26px system-ui';c.fillStyle='#131524ed';c.fillRect(W/2-145,14,290,46)
  c.fillStyle='#ffdc82';c.fillText(respawn?'복귀까지 '+Math.ceil(respawn)+'초':banner,W/2,46)
  }
- c.restore();requestAnimationFrame(loop)
+ c.restore();if(!labStage)requestAnimationFrame(loop)
 }
-Promise.all([fxAtlas.decode(),vertical.decode(),attacks.decode(),hero.decode(),run.decode()]).then(()=>{place();requestAnimationFrame(loop)})
+Promise.all([fxAtlas.decode(),vertical.decode(),attacks.decode(),hero.decode(),run.decode()]).then(()=>{place();if(labStage)bootStage();else requestAnimationFrame(loop)})
 </script></html>
